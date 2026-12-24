@@ -1,15 +1,18 @@
 package com.anchorlocal.voice
 
+import com.k2fsa.sherpa.onnx.OfflineCanaryModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
+import com.k2fsa.sherpa.onnx.TenVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 
@@ -28,31 +31,50 @@ class SherpaVadEngine(
         val file = paths.vadFile
         if (!file.exists() || samples16k.isEmpty()) return samples16k
 
+        val useTenVad = paths.isUsingTenVad
+        val windowSize = if (useTenVad) TEN_WINDOW_SIZE else SILERO_WINDOW_SIZE
+
         val engine = vad ?: run {
-            val silero = SileroVadModelConfig(
-                model = file.absolutePath,
-                threshold = 0.5f,
-                minSilenceDuration = 0.35f,
-                minSpeechDuration = 0.15f,
-                windowSize = WINDOW_SIZE,
-                maxSpeechDuration = 30.0f,
-            )
-            val cfg = VadModelConfig(
-                sileroVadModelConfig = silero,
-                sampleRate = SAMPLE_RATE_16K,
-                numThreads = 1,
-                provider = "cpu",
-                debug = false,
-            )
+            val cfg = if (useTenVad) {
+                VadModelConfig(
+                    tenVadModelConfig = TenVadModelConfig(
+                        model = file.absolutePath,
+                        threshold = 0.5f,
+                        minSilenceDuration = 0.35f,
+                        minSpeechDuration = 0.15f,
+                        windowSize = TEN_WINDOW_SIZE,
+                        maxSpeechDuration = 30.0f,
+                    ),
+                    sampleRate = SAMPLE_RATE_16K,
+                    numThreads = 1,
+                    provider = "cpu",
+                    debug = false,
+                )
+            } else {
+                VadModelConfig(
+                    sileroVadModelConfig = SileroVadModelConfig(
+                        model = file.absolutePath,
+                        threshold = 0.5f,
+                        minSilenceDuration = 0.35f,
+                        minSpeechDuration = 0.15f,
+                        windowSize = SILERO_WINDOW_SIZE,
+                        maxSpeechDuration = 30.0f,
+                    ),
+                    sampleRate = SAMPLE_RATE_16K,
+                    numThreads = 1,
+                    provider = "cpu",
+                    debug = false,
+                )
+            }
             Vad(assetManager = null, config = cfg).also { vad = it }
         }
 
         engine.reset()
         var offset = 0
-        while (offset + WINDOW_SIZE <= samples16k.size) {
-            val frame = samples16k.copyOfRange(offset, offset + WINDOW_SIZE)
+        while (offset + windowSize <= samples16k.size) {
+            val frame = samples16k.copyOfRange(offset, offset + windowSize)
             engine.acceptWaveform(frame)
-            offset += WINDOW_SIZE
+            offset += windowSize
         }
         engine.flush()
 
@@ -85,10 +107,15 @@ class SherpaVadEngine(
 
     private companion object {
         const val SAMPLE_RATE_16K = 16000
-        const val WINDOW_SIZE = 512
+        const val SILERO_WINDOW_SIZE = 512
+        const val TEN_WINDOW_SIZE = 256
     }
 }
 
+/**
+ * Offline STT engine auto-selecting the best installed `sherpa-onnx` backend:
+ *   Parakeet TDT INT8 > Canary 180M Flash INT8 > Moonshine Tiny EN > Whisper Tiny EN
+ */
 class SherpaSttEngine(
     private val paths: VoiceModelPaths,
 ) : SttEngine {
@@ -112,9 +139,37 @@ class SherpaSttEngine(
     }
 
     private fun createRecognizer(): OfflineRecognizer? {
+        val parakeet = paths.parakeetFiles
+        val canary = paths.canaryFiles
         val moonshine = paths.moonshineFiles
         val whisper = paths.whisperFiles
+
         val modelConfig = when {
+            parakeet != null -> OfflineModelConfig(
+                transducer = OfflineTransducerModelConfig(
+                    encoder = parakeet.encoder.absolutePath,
+                    decoder = parakeet.decoder.absolutePath,
+                    joiner = parakeet.joiner.absolutePath,
+                ),
+                tokens = parakeet.tokens.absolutePath,
+                modelType = "nemo_transducer",
+                numThreads = 2,
+                provider = "cpu",
+                debug = false,
+            )
+            canary != null -> OfflineModelConfig(
+                canary = OfflineCanaryModelConfig(
+                    encoder = canary.encoder.absolutePath,
+                    decoder = canary.decoder.absolutePath,
+                    srcLang = "en",
+                    tgtLang = "en",
+                    usePnc = true,
+                ),
+                tokens = canary.tokens.absolutePath,
+                numThreads = 2,
+                provider = "cpu",
+                debug = false,
+            )
             moonshine != null -> OfflineModelConfig(
                 moonshine = OfflineMoonshineModelConfig(
                     preprocessor = moonshine.preprocessor.absolutePath,
