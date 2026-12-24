@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "id": "qwen2.5-1.5b-instruct-q4_k_m",
+      "displayName": "Qwen2.5-1.5B-Instruct",
+      "description": "Fast, balanced general chat model ideal for 4–8 GB Android phones. Recommended default.",
+      "role": "CHAT",
+      "quantization": "Q4_K_M",
+      "chatFamily": "CHATML",
+      "fileName": "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf",
+      "sizeBytes": 986048768,
+      "sha256": "1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370",
+      "estimatedRamMb": 1650,
+      "recommendedMinRamMb": 4096,
+      "contextLength": 2048,
+      "license": "Apache-2.0"
+    },
+    {
+      "id": "llama-3.2-3b-instruct-q4_k_m",
+      "displayName": "Llama-3.2-3B-Instruct",
+      "description": "Higher reasoning quality for 6–12 GB Android phones. Slower prefill and higher memory footprint.",
+      "role": "CHAT",
+      "quantization": "Q4_K_M",
+      "chatFamily": "LLAMA3",
+      "fileName": "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+      "sizeBytes": 2019377696,
+      "sha256": "6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff",
+      "estimatedRamMb": 2900,
+      "recommendedMinRamMb": 6144,
+      "contextLength": 2048,
+      "license": "Llama 3.2 Community"
+    },
+    {
+      "id": "nomic-embed-text-v1.5-q4_k_m",
+      "displayName": "Nomic Embed Text v1.5",
+      "description": "Compact on-device embedding model (~80 MB) swapped in sequentially during Phase 3 GraphRAG indexing.",
+      "role": "EMBEDDING",
+      "quantization": "Q4_K_M",
+      "chatFamily": "EMBEDDING",
+      "fileName": "nomic-embed-text-v1.5.Q4_K_M.gguf",
+      "url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q4_K_M.gguf",
+      "sizeBytes": 84106624,
+      "sha256": "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac",
+      "estimatedRamMb": 320,
+      "recommendedMinRamMb": 3072,
+      "contextLength": 2048,
+      "license": "Apache-2.0"
+    }
+  ]
+}
