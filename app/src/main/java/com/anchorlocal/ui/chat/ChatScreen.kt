@@ -1,5 +1,11 @@
 package com.anchorlocal.ui.chat
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,41 +22,56 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anchorlocal.llm.ChatMessage
 import com.anchorlocal.llm.LoadedModelSlot
 import com.anchorlocal.llm.MessageRole
 import com.anchorlocal.llm.ModelManagerState
 import com.anchorlocal.ui.theme.AnchorAmber
+import com.anchorlocal.ui.theme.AnchorGreen
+import com.anchorlocal.voice.VoicePhase
 import java.util.Locale
 
 @Composable
@@ -61,7 +82,18 @@ fun ChatScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val modelState by viewModel.modelState.collectAsStateWithLifecycle()
+    val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
+    val micAmplitude by viewModel.micAmplitude.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            viewModel.onMicPermissionDenied()
+        }
+    }
 
     val lastContentLen = uiState.messages.lastOrNull()?.content?.length ?: 0
     LaunchedEffect(uiState.messages.size, lastContentLen) {
@@ -73,6 +105,109 @@ fun ChatScreen(
     val hasChatModel = modelState.loadedSlot is LoadedModelSlot.Chat
 
     Column(modifier = modifier.fillMaxSize()) {
+        // Voice Mode toolbar strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            FilterChip(
+                selected = voiceState.voiceModeEnabled,
+                onClick = viewModel::toggleVoiceMode,
+                label = {
+                    Text(
+                        if (voiceState.voiceModeEnabled) "Voice Mode ON" else "Voice Mode",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (voiceState.voiceModeEnabled) {
+                            Icons.AutoMirrored.Rounded.VolumeUp
+                        } else {
+                            Icons.AutoMirrored.Rounded.VolumeOff
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (voiceState.assetStatus.isReadyForVoiceLoop) {
+                        "${voiceState.assetStatus.sttBackendLabel} + Kokoro"
+                    } else {
+                        "Voice assets missing"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (voiceState.assetStatus.isReadyForVoiceLoop) {
+                        AnchorGreen
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                if (voiceState.phase == VoicePhase.SPEAKING) {
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(onClick = viewModel::stopSpeaking) {
+                        Text("Mute")
+                    }
+                }
+            }
+        }
+
+        // Voice status / live transcript banner
+        if (voiceState.phase != VoicePhase.IDLE || !voiceState.statusMessage.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                color = when (voiceState.phase) {
+                    VoicePhase.LISTENING -> AnchorGreen.copy(alpha = 0.14f)
+                    VoicePhase.ERROR -> MaterialTheme.colorScheme.errorContainer
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                },
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = when (voiceState.phase) {
+                                VoicePhase.LISTENING -> AnchorGreen
+                                VoicePhase.ERROR -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.primary
+                            },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = voiceState.statusMessage ?: voiceState.phase.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    if (voiceState.phase == VoicePhase.LISTENING) {
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { (micAmplitude * 4f).coerceIn(0.05f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (voiceState.liveTranscript.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "\"${voiceState.liveTranscript}\"",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
         // Optional banner if model was released by OS memory pressure
         modelState.unloadedForMemoryPressure?.let { unloadedSpec ->
             Surface(
@@ -128,7 +263,7 @@ fun ChatScreen(
             }
         }
 
-        // Composer bar
+        // Composer bar with Push-to-Talk mic button
         Surface(
             tonalElevation = 3.dp,
             color = MaterialTheme.colorScheme.surface,
@@ -137,7 +272,7 @@ fun ChatScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 if (uiState.messages.isNotEmpty()) {
@@ -150,6 +285,56 @@ fun ChatScreen(
                     }
                 }
 
+                // Hold-to-talk offline microphone button
+                val pttBg by animateColorAsState(
+                    targetValue = if (voiceState.phase == VoicePhase.LISTENING) {
+                        AnchorGreen
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    label = "pttBg",
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = pttBg,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .semantics { contentDescription = "Hold to talk offline" }
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = {
+                                    val hasPermission = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.RECORD_AUDIO,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!hasPermission) {
+                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        return@detectTapGestures
+                                    }
+                                    val started = viewModel.onPushToTalkStart()
+                                    if (started) {
+                                        tryAwaitRelease()
+                                        viewModel.onPushToTalkRelease()
+                                    }
+                                },
+                            )
+                        },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = null,
+                            tint = if (voiceState.phase == VoicePhase.LISTENING) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(6.dp))
+
                 OutlinedTextField(
                     value = uiState.inputText,
                     onValueChange = viewModel::onInputChanged,
@@ -158,7 +343,9 @@ fun ChatScreen(
                     placeholder = {
                         Text(
                             when (modelState.loadedSlot) {
-                                is LoadedModelSlot.Chat -> "Message AnchorLocal (100% offline)…"
+                                is LoadedModelSlot.Chat ->
+                                    if (voiceState.voiceModeEnabled) "Hold mic or type (short voice reply)…"
+                                    else "Message AnchorLocal (100% offline)…"
                                 is LoadedModelSlot.Embedding -> "Embedding model active — load a Chat model"
                                 LoadedModelSlot.None -> "Load a GGUF chat model in Models…"
                             },
@@ -171,7 +358,7 @@ fun ChatScreen(
                     keyboardActions = KeyboardActions(onSend = { viewModel.sendMessage() }),
                 )
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
 
                 if (uiState.isSending) {
                     FilledIconButton(
@@ -235,7 +422,7 @@ private fun EmptyChatState(
             Text(
                 text = when (val slot = modelState.loadedSlot) {
                     is LoadedModelSlot.Chat ->
-                        "${slot.spec.displayName} is running locally via Llamatik. Zero cloud calls."
+                        "${slot.spec.displayName} is running locally via Llamatik. Hold the mic for offline voice or type below."
                     is LoadedModelSlot.Embedding ->
                         "${slot.spec.displayName} is reserved for Phase 3 RAG indexing. Load a Chat model to converse."
                     LoadedModelSlot.None ->

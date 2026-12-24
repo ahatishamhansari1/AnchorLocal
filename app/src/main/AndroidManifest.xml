@@ -4,6 +4,8 @@
     <!-- Used exclusively for opt-in curated GGUF downloads; deterministically blocked when Strict Offline Mode is ON. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Requested at runtime only when the user presses Push-to-Talk. Audio never leaves the device. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:name=".AnchorLocalApp"

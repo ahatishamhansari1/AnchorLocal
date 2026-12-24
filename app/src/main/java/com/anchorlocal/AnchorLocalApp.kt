@@ -11,6 +11,12 @@ import com.anchorlocal.llm.ModelManager
 import com.anchorlocal.llm.ModelSpec
 import com.anchorlocal.llm.ModelStorage
 import com.anchorlocal.llm.StrictOfflinePolicy
+import com.anchorlocal.voice.Media3TtsPlayer
+import com.anchorlocal.voice.SherpaKokoroTtsEngine
+import com.anchorlocal.voice.SherpaSttEngine
+import com.anchorlocal.voice.SherpaVadEngine
+import com.anchorlocal.voice.VoiceController
+import com.anchorlocal.voice.VoiceModelPaths
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +45,15 @@ class AppContainer(app: Application) {
         engine = LlamatikEngine(),
         storage = modelStorage,
     )
+    val voiceModelPaths = VoiceModelPaths(File(app.filesDir, "voice_models"))
+    val voiceController = VoiceController(
+        paths = voiceModelPaths,
+        vadEngine = SherpaVadEngine(voiceModelPaths),
+        sttEngine = SherpaSttEngine(voiceModelPaths),
+        ttsEngine = SherpaKokoroTtsEngine(voiceModelPaths),
+        audioPlayer = Media3TtsPlayer(app),
+        ttsCacheDir = File(app.cacheDir, "tts_chunks"),
+    )
 }
 
 class AnchorLocalApp : Application() {
@@ -57,6 +72,9 @@ class AnchorLocalApp : Application() {
         if (::container.isInitialized) {
             appScope.launch {
                 container.modelManager.onTrimMemory(level)
+                if (ModelManager.shouldUnloadForTrimLevel(level)) {
+                    container.voiceController.releaseNativeEngines()
+                }
             }
         }
     }

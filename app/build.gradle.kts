@@ -97,6 +97,10 @@ dependencies {
     // Pre-built GGUF inference & embeddings (Apache-2.0, zero custom JNI/CMake).
     implementation(libs.llamatik.library)
 
+    // Pre-built sherpa-onnx Android AAR (Apache-2.0, 16 KB aligned arm64-v8a & x86_64).
+    // Download URL: https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)

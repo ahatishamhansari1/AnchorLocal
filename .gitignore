@@ -9,6 +9,8 @@ local.properties
 *.jks
 *.gguf
 *.part
+*.onnx
+app/libs/*.aar
 .DS_Store
 .cxx/
 .kotlin/
